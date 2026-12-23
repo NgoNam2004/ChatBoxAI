@@ -26,7 +26,7 @@ router.post('/', async (req, res) => {
     historyLength: Array.isArray(req.body?.history) ? req.body.history.length : 0,
   })
 
-  const { message, history } = req.body
+  const { message, history } = req.body || {}
 
   // Validate input
   if (!message || typeof message !== 'string' || message.trim() === '') {

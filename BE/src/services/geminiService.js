@@ -6,8 +6,16 @@
 import { GoogleGenAI } from '@google/genai'
 import { buildGymContext } from '../data/gymData.js'
 
-// ─── Model ────────────────────────────────────────────────────────────────────
-const GEMINI_MODEL_NAME = 'gemini-3.8-flash'
+// ─── Model configuration (đọc từ .env, hỗ trợ model dự phòng) ─────────────────
+function getModelCandidates() {
+  const primary = (process.env.GEMINI_MODEL || '').trim() || 'gemini-3-flash-preview'
+  const fallbacks = (process.env.GEMINI_FALLBACK_MODELS || '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean)
+
+  return [...new Set([primary, ...fallbacks])]
+}
 
 // ─── System instruction ───────────────────────────────────────────────────────
 function buildSystemInstruction() {
@@ -46,7 +54,7 @@ function getClient() {
 
   // Debug: chỉ log true/false — TUYỆT ĐỐI KHÔNG log giá trị key
   console.log('[geminiService] GEMINI_API_KEY present:', !!apiKey)
-  console.log('[geminiService] Model:', GEMINI_MODEL_NAME)
+  console.log('[geminiService] Models:', getModelCandidates().join(' -> '))
 
   if (!apiKey || apiKey === 'your_gemini_api_key_here') {
     const error = new Error(
@@ -84,39 +92,62 @@ export async function chat(message, history = []) {
 
   console.log('[geminiService] Gửi message tới Gemini. History length:', history.length)
 
-  const maxRetries = 3
+  const modelCandidates = getModelCandidates()
+  const maxRetriesPerModel = 2
   let lastError = null
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      console.log(`[geminiService] Gửi request tới model: ${GEMINI_MODEL_NAME} (Lượt ${attempt}/${maxRetries})`)
-      const chatSession = ai.chats.create({
-        model: GEMINI_MODEL_NAME,
-        history,
-        config: {
-          systemInstruction: buildSystemInstruction(),
-          maxOutputTokens: 1024,
-          temperature: 0.7,
-        },
-      })
+  for (const modelName of modelCandidates) {
+    for (let attempt = 1; attempt <= maxRetriesPerModel; attempt++) {
+      try {
+        console.log(
+          `[geminiService] Gửi request tới model: ${modelName} (Lượt ${attempt}/${maxRetriesPerModel})`,
+        )
+        const chatSession = ai.chats.create({
+          model: modelName,
+          history,
+          config: {
+            systemInstruction: buildSystemInstruction(),
+            maxOutputTokens: 1024,
+            temperature: 0.7,
+          },
+        })
 
-      const response = await chatSession.sendMessage({ message })
-      const text = response.text
-      console.log(`[geminiService] ✅ Gemini (${GEMINI_MODEL_NAME}) phản hồi thành công. Độ dài: ${text?.length || 0} ký tự`)
-      return text
-    } catch (geminiErr) {
-      lastError = geminiErr
-      const status = geminiErr.status || geminiErr.httpStatus
-      console.warn(`[geminiService] ⚠️ Model ${GEMINI_MODEL_NAME} trả lỗi (status: ${status}): ${geminiErr.message}`)
+        const response = await chatSession.sendMessage({ message })
+        const text = response.text?.trim()
+        if (!text) {
+          throw new Error(`Model ${modelName} trả về phản hồi rỗng.`)
+        }
+        console.log(
+          `[geminiService] ✅ Gemini (${modelName}) phản hồi thành công. Độ dài: ${text.length} ký tự`,
+        )
+        return text
+      } catch (geminiErr) {
+        lastError = geminiErr
+        const status = geminiErr.status || geminiErr.httpStatus
+        console.warn(
+          `[geminiService] ⚠️ Model ${modelName} trả lỗi (status: ${status}): ${geminiErr.message}`,
+        )
 
-      // Thử lại nếu gặp 503 (Overload) hoặc 429 (Rate Limit) và chưa hết lượt retry
-      if ((status === 503 || status === 429) && attempt < maxRetries) {
-        const delayMs = attempt * 1500
-        console.log(`[geminiService] Đợi ${delayMs}ms và thử lại lượt ${attempt + 1}...`)
-        await new Promise((resolve) => setTimeout(resolve, delayMs))
-        continue
+        const isRetryable = status === 503 || status === 429
+        const isFallbackable = isRetryable || status === 404
+
+        // Thử lại nếu gặp 503 (Overload) hoặc 429 (Rate Limit) và chưa hết lượt retry
+        if (isRetryable && attempt < maxRetriesPerModel) {
+          const delayMs = attempt * 1500
+          console.log(`[geminiService] Đợi ${delayMs}ms và thử lại model ${modelName}...`)
+          await new Promise((resolve) => setTimeout(resolve, delayMs))
+          continue
+        }
+
+        // Nếu model quá tải / rate limit / không tồn tại, chuyển sang model dự phòng tiếp theo
+        if (isFallbackable) {
+          break
+        }
+
+        // Lỗi không thể khắc phục bằng model khác (ví dụ 401/403 API key sai, 400 Bad Request)
+        lastError.httpStatus = status || 502
+        throw lastError
       }
-      break
     }
   }
 

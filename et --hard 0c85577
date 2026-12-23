@@ -1,0 +1,23 @@
+[33m17897a1[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m data
+[33m2c618a6[m sửa lại văn phong của AI
+[33m00ce357[m upd BE+call API login/register
+[33m0c85577[m thêm model
+[33m30d1dfa[m add profile header
+[33mc06ea08[m Merge pull request #2 from NgoNam2004/feature/profile-page
+[33m90251d1[m feat: add user profile page
+[33mc98b58a[m Delete BE/BE.zip
+[33m5d14b7b[m Add files via upload
+[33mc326eee[m popup dang ki goi tap + base loading
+[33mcda4dbb[m add form register/login
+[33m15403ab[m Merge branch 'main' of https://github.com/NgoNam2004/ChatBoxAI
+[33m4621766[m BE+FE
+[33mac87e52[m Delete src/backend
+[33m1c272df[m Create backend
+[33me21ae82[m ...
+[33ma01f7b1[m sửa thông tin và thêm iframe footer
+[33m47d0d1a[m chore: add .gitignore and remove node_modules from tracking
+[33mfb53d7d[m[33m ([m[1;31morigin/Nam[m[33m)[m chore: add .gitignore, untrack node_modules
+[33m3abb4a5[m Merge pull request #1 from NgoNam2004/Nam
+[33m4dfa1ef[m branch
+[33m689a6f3[m test branch
+[33m34cb7ca[m base
